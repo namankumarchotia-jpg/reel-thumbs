@@ -10,6 +10,7 @@ No AI image cost — the score comes from the pixels in the video.
 ffmpeg is required at runtime (frame extraction via subprocess).
 """
 
+import os
 import shutil
 import subprocess
 import urllib.request
@@ -151,11 +152,20 @@ def _overlay_title(jpg_path, title):
     img = Image.open(jpg_path).convert("RGB")
     w, h = img.size
     draw = ImageDraw.Draw(img)
-    try:
-        font = ImageFont.truetype(
-            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-            max(24, w // 16))
-    except Exception:
+    font_paths = [
+        Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
+        Path("/System/Library/Fonts/Supplemental/Arial Bold.ttf"),
+    ]
+    windows_directory = os.environ.get("WINDIR")
+    if windows_directory:
+        font_paths.append(Path(windows_directory) / "Fonts" / "arialbd.ttf")
+    for path in font_paths:
+        try:
+            font = ImageFont.truetype(str(path), max(24, w // 16))
+            break
+        except OSError:
+            continue
+    else:
         font = ImageFont.load_default()
     text = title[:60]
     bbox = draw.textbbox((0, 0), text, font=font)

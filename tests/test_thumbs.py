@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from PIL import Image, ImageFilter
+from PIL import Image, ImageFilter, ImageFont
 
 from reel_thumbs import pick_thumbnails, score_frame
 from reel_thumbs import __main__ as cli
@@ -157,14 +157,35 @@ def test_overlay_title_writes_file(sharp_jpg):
     _overlay_title(sharp_jpg, "Hello world")
     after = Image.open(sharp_jpg).convert("RGB")
     assert after.size == before.size
-    # Bottom band is now black.
+    # JPEG compression can make the black band a few levels above zero.
     w, h = after.size
-    assert after.getpixel((w // 2, h - 2)) == (0, 0, 0)
+    assert max(after.getpixel((w // 2, h - 2))) <= 8
 
 
 def test_overlay_title_truncates_long_title(sharp_jpg):
     _overlay_title(sharp_jpg, "x" * 200)
     assert Image.open(sharp_jpg).size == (320, 320)
+
+
+@pytest.mark.parametrize("font_name", ["Arial Bold.ttf", "arialbd.ttf"])
+def test_overlay_title_tries_bold_system_fonts(sharp_jpg, monkeypatch, tmp_path, font_name):
+    fallback_font = ImageFont.load_default()
+    loaded = []
+
+    def load_font(path, size):
+        if Path(path).name != font_name:
+            raise OSError("font unavailable")
+        loaded.append(size)
+        return fallback_font
+
+    monkeypatch.setenv("WINDIR", str(tmp_path))
+    monkeypatch.setattr(ImageFont, "load_default", lambda: fallback_font)
+    monkeypatch.setattr(ImageFont, "truetype", load_font)
+    _overlay_title(sharp_jpg, "Hello world")
+
+    assert loaded == [24]
+    with Image.open(sharp_jpg) as image:
+        assert image.getpixel((image.width // 2, image.height - 2)) == (0, 0, 0)
 
 
 # --- pick_thumbnails ---
