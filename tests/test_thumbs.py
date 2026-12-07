@@ -100,6 +100,12 @@ def test_sharp_beats_blurred(sharp_jpg, blurred_jpg):
         score_frame(blurred_jpg)["sharpness"]
 
 
+def test_score_frame_explains_blur(blurred_jpg):
+    result = score_frame(blurred_jpg)
+    assert result["sharpness"] < 1.0
+    assert "blurry" in result["reason"].split(", ")
+
+
 def test_sharpness_ordering(sharp_jpg, blurred_jpg):
     def gray(p):
         return np.asarray(Image.open(p).convert("L")

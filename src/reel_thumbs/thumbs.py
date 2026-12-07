@@ -132,6 +132,8 @@ def score_frame(jpg_path):
     reasons = []
     if sharp_s >= 4:
         reasons.append("sharp")
+    elif sharp_s < 1:
+        reasons.append("blurry")
     if expo_s >= 2:
         reasons.append("well exposed")
     if face_s > 0.5:
