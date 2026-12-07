@@ -246,6 +246,17 @@ def test_cli_picks_and_prints_json(test_video, tmp_path, capsys):
 
 
 @NEEDS_FFMPEG
+def test_cli_quiet_prints_only_the_winning_path(test_video, tmp_path, capsys):
+    assert cli.main([test_video, "--out", tmp_path, "--quiet"]) == 0
+    output = capsys.readouterr()
+    paths = output.out.splitlines()
+    assert len(paths) == 1
+    assert Path(paths[0]).is_file()
+    assert Path(paths[0]).parent.parent == tmp_path
+    assert output.err == ""
+
+
+@NEEDS_FFMPEG
 def test_cli_accepts_path_arguments(test_video, tmp_path, capsys):
     """main() also accepts pathlib.Path entries in argv."""
     rc = cli.main([test_video, "--count", "2", "--out", tmp_path])

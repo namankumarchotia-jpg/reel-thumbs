@@ -84,6 +84,8 @@ missing or the video cannot be probed. The `video` and `--out`
 paths are strings on the command line; when `reel_thumbs.__main__.main()`
 is called from Python instead, `pathlib.Path` arguments work too.
 
+Pass `--quiet` to print the winning thumbnail path on a single line.
+
 ## Who this is for
 
 If you make YouTube videos, Instagram Reels, TikTok videos, or

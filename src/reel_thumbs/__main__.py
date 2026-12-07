@@ -31,6 +31,8 @@ def main(argv=None):
                         help="directory for extracted frames (default: .)")
     parser.add_argument("--title", default=None,
                         help="optional title text overlaid on the winner")
+    parser.add_argument("--quiet", action="store_true",
+                        help="print only the winning thumbnail path")
     args = parser.parse_args(argv)
     try:
         picks = pick_thumbnails(args.video, count=args.count,
@@ -38,7 +40,10 @@ def main(argv=None):
     except (FileNotFoundError, RuntimeError) as exc:
         print(f"reel-thumbs: error: {exc}", file=sys.stderr)
         return 1
-    print(json.dumps(picks, indent=2))
+    if args.quiet:
+        print(picks[0]["path"])
+    else:
+        print(json.dumps(picks, indent=2))
     return 0
 
 
