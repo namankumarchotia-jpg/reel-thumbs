@@ -29,6 +29,18 @@ clear error instead of silently returning nothing.
 
 ## Example
 
+From a checkout, create a six-second test video and run the CLI on it:
+
+```bash
+python examples/make_test_video.py reel-thumbs-demo.mp4
+python -m reel_thumbs reel-thumbs-demo.mp4 --count 2 --out demo-thumbs
+```
+
+The first command uses ffmpeg to generate a test pattern. The second prints two
+ranked picks as JSON and saves the extracted images under `demo-thumbs/frames/`.
+
+## Python API
+
 ```python
 from reel_thumbs import score_frame, pick_thumbnails
 

@@ -70,10 +70,9 @@ def test_video(tmp_path_factory):
     if shutil.which("ffmpeg") is None:
         pytest.skip("ffmpeg not available")
     path = tmp_path_factory.mktemp("video") / "test.mp4"
+    script = Path(__file__).resolve().parents[1] / "examples" / "make_test_video.py"
     r = subprocess.run(
-        ["ffmpeg", "-y", "-v", "error", "-f", "lavfi",
-         "-i", "testsrc=duration=6:size=320x180:rate=10",
-         "-c:v", "libx264", "-pix_fmt", "yuv420p", str(path)],
+        [sys.executable, str(script), str(path)],
         capture_output=True, text=True, timeout=60)
     assert r.returncode == 0, r.stderr
     return path
@@ -243,6 +242,7 @@ def test_cli_picks_and_prints_json(test_video, tmp_path, capsys):
     picks = json.loads(capsys.readouterr().out)
     assert len(picks) == 2
     assert all("score" in p for p in picks)
+    assert all(Path(p["path"]).is_file() for p in picks)
 
 
 @NEEDS_FFMPEG
