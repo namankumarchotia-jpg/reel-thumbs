@@ -26,21 +26,26 @@ _YUNET_URL = (
 )
 _MODEL_CACHE_DIR = Path.home() / ".cache" / "reel-thumbs" / "models"
 _MODEL_FILENAME = "face_detection_yunet_2023mar.onnx"
+_CACHED_YUNET_MODEL = None
 
 
 def _ensure_yunet_model():
-    """Download the YuNet ONNX model on first use; return its path or None."""
+    """Resolve the YuNet model once per process, retrying failed downloads."""
+    global _CACHED_YUNET_MODEL
+    if _CACHED_YUNET_MODEL is not None:
+        return _CACHED_YUNET_MODEL
+
     _MODEL_CACHE_DIR.mkdir(parents=True, exist_ok=True)
     model_path = _MODEL_CACHE_DIR / _MODEL_FILENAME
-    if model_path.exists():
-        return model_path
-    try:
-        tmp_path = model_path.with_suffix(".onnx.download")
-        urllib.request.urlretrieve(_YUNET_URL, tmp_path)
-        tmp_path.replace(model_path)
-        return model_path
-    except Exception:
-        return None
+    if not model_path.exists():
+        try:
+            tmp_path = model_path.with_suffix(".onnx.download")
+            urllib.request.urlretrieve(_YUNET_URL, tmp_path)
+            tmp_path.replace(model_path)
+        except Exception:
+            return None
+    _CACHED_YUNET_MODEL = model_path
+    return model_path
 
 
 def _face_bonus(jpg_path):

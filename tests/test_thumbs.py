@@ -13,6 +13,7 @@ from PIL import Image, ImageFilter
 
 from reel_thumbs import pick_thumbnails, score_frame
 from reel_thumbs import __main__ as cli
+from reel_thumbs import thumbs
 from reel_thumbs.thumbs import _face_bonus, _overlay_title, _sharpness
 
 NEEDS_FFMPEG = pytest.mark.skipif(
@@ -139,6 +140,47 @@ def test_dark_reason_not_well_exposed(dark_jpg):
 
 
 # --- face bonus ---
+
+def test_yunet_model_path_is_checked_once(tmp_path, monkeypatch):
+    model = tmp_path / thumbs._MODEL_FILENAME
+    model.write_bytes(b"test model")
+    monkeypatch.setattr(thumbs, "_MODEL_CACHE_DIR", tmp_path)
+    monkeypatch.setattr(thumbs, "_CACHED_YUNET_MODEL", None)
+    original_exists = Path.exists
+    checked = []
+
+    def track_model_lookup(path):
+        if path == model:
+            checked.append(path)
+        return original_exists(path)
+
+    monkeypatch.setattr(Path, "exists", track_model_lookup)
+
+    assert thumbs._ensure_yunet_model() == model
+    assert thumbs._ensure_yunet_model() == model
+    assert checked == [model]
+
+
+def test_yunet_model_download_retries_after_failure(tmp_path, monkeypatch):
+    monkeypatch.setattr(thumbs, "_MODEL_CACHE_DIR", tmp_path)
+    monkeypatch.setattr(thumbs, "_CACHED_YUNET_MODEL", None)
+    downloads = []
+
+    def download(_url, destination):
+        downloads.append(destination)
+        if len(downloads) == 1:
+            raise OSError("download failed")
+        destination.write_bytes(b"test model")
+
+    monkeypatch.setattr(thumbs.urllib.request, "urlretrieve", download)
+
+    assert thumbs._ensure_yunet_model() is None
+    model = thumbs._ensure_yunet_model()
+    assert model == tmp_path / thumbs._MODEL_FILENAME
+    assert model.read_bytes() == b"test model"
+    assert thumbs._ensure_yunet_model() == model
+    assert len(downloads) == 2
+
 
 def test_face_bonus_zero_without_cv2(sharp_jpg, monkeypatch):
     monkeypatch.setitem(sys.modules, "cv2", None)
