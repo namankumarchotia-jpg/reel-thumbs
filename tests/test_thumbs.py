@@ -13,6 +13,7 @@ from PIL import Image, ImageFilter
 
 from reel_thumbs import pick_thumbnails, score_frame
 from reel_thumbs import __main__ as cli
+from reel_thumbs import thumbs
 from reel_thumbs.thumbs import _face_bonus, _overlay_title, _sharpness
 
 NEEDS_FFMPEG = pytest.mark.skipif(
@@ -92,6 +93,21 @@ def test_score_frame_keys(sharp_jpg):
 def test_score_in_range(sharp_jpg, dark_jpg, blown_jpg):
     for p in (sharp_jpg, dark_jpg, blown_jpg):
         assert 0 <= score_frame(p)["score"] <= 10
+
+
+def test_score_frame_can_weight_faces_more_heavily(mid_jpg, monkeypatch):
+    monkeypatch.setattr(thumbs, "_face_bonus", lambda _path: 3.0)
+    default = score_frame(mid_jpg)
+    weighted = score_frame(mid_jpg, weights={"sharpness": 2, "exposure": 2, "face": 16})
+    assert (default["score"], weighted["score"]) == (5.0, 9.0)
+    assert (weighted["sharpness"], weighted["exposure"], weighted["face"]) == (0, 1, 8)
+    assert weighted["reason"] == default["reason"]
+
+
+@pytest.mark.parametrize("weights", [{"face": 10}, {"sharpness": 0, "exposure": 0, "face": 0}])
+def test_score_frame_rejects_invalid_weights(mid_jpg, weights):
+    with pytest.raises(ValueError, match="weights"):
+        score_frame(mid_jpg, weights=weights)
 
 
 def test_sharp_beats_blurred(sharp_jpg, blurred_jpg):

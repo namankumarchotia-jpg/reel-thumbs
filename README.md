@@ -56,6 +56,11 @@ picks = pick_thumbnails(Path("my-video.mp4"), count=4,
 `pick_thumbnails` converts `video_path` and `out_dir` with `Path()`
 first, so a plain string and a `pathlib.Path` work interchangeably.
 
+For frame scoring from Python, `score_frame(path, weights={"sharpness": 2,
+"exposure": 2, "face": 6})` gives the face signal more influence. Pass all
+three relative weights. They are normalized to a ten-point scale, and the
+default split gives sharpness, exposure, and faces 5, 2, and 3 points.
+
 ## CLI
 
 ```bash

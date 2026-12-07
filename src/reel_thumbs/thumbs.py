@@ -10,6 +10,7 @@ No AI image cost — the score comes from the pixels in the video.
 ffmpeg is required at runtime (frame extraction via subprocess).
 """
 
+import math
 import shutil
 import subprocess
 import urllib.request
@@ -108,12 +109,15 @@ def _sharpness(gray):
     return float(np.var(lap))
 
 
-def score_frame(jpg_path):
+def score_frame(jpg_path, *, weights=None):
     """Score one frame 0-10: sharpness 0-5, exposure 0-2, face 0-3.
 
     Returns {"score", "sharpness", "exposure", "face",
     "mean_brightness", "reason"}. Face is 0.0 when opencv is not
     installed or no face is found — the score still works without it.
+
+    `weights` can map sharpness, exposure and face to relative weights.
+    They are normalized to a ten-point scale. The default split is 5/2/3.
     """
     img = Image.open(jpg_path).convert("L")
     small = img.resize((160, 90))
@@ -128,7 +132,6 @@ def score_frame(jpg_path):
     else:
         expo_s = 0.3
     face_s = _face_bonus(jpg_path)
-    total = round(sharp_s + expo_s + face_s, 1)
     reasons = []
     if sharp_s >= 4:
         reasons.append("sharp")
@@ -138,6 +141,17 @@ def score_frame(jpg_path):
         reasons.append("face present")
     if not reasons:
         reasons.append("usable frame")
+    if weights is not None:
+        if weights.keys() != {"sharpness", "exposure", "face"}:
+            raise ValueError("weights must contain sharpness, exposure and face")
+        total_weight = sum(weights.values())
+        if (not math.isfinite(total_weight) or total_weight <= 0
+                or any(weight < 0 for weight in weights.values())):
+            raise ValueError("weights must be finite, non-negative and sum above zero")
+        sharp_s = sharp_s / 5 * (10 * (weights["sharpness"] / total_weight))
+        expo_s = expo_s / 2 * (10 * (weights["exposure"] / total_weight))
+        face_s = face_s / 3 * (10 * (weights["face"] / total_weight))
+    total = round(sharp_s + expo_s + face_s, 1)
     return {"score": total, "sharpness": round(sharp_s, 1),
             "exposure": round(expo_s, 1), "face": round(face_s, 1),
             "mean_brightness": round(mean, 1),
