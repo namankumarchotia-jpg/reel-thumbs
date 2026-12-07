@@ -176,6 +176,23 @@ def test_pick_thumbnails_returns_count(test_video, tmp_path):
 
 
 @NEEDS_FFMPEG
+def test_pick_thumbnails_keeps_distinct_frames_in_a_short_video(tmp_path):
+    video = tmp_path / "short.mp4"
+    result = subprocess.run(
+        ["ffmpeg", "-y", "-v", "error", "-f", "lavfi",
+         "-i", "testsrc=duration=0.5:size=160x90:rate=10",
+         "-c:v", "libx264", "-pix_fmt", "yuv420p", str(video)],
+        capture_output=True, text=True, timeout=30,
+    )
+    assert result.returncode == 0, result.stderr
+
+    picks = pick_thumbnails(video, count=5, out_dir=tmp_path / "requested")
+    assert sorted(pick["time"] for pick in picks) == [0.0, 0.1, 0.2, 0.3, 0.4]
+    assert len({Path(pick["path"]).read_bytes() for pick in picks}) == 5
+    assert len(pick_thumbnails(video, count=8, out_dir=tmp_path / "available")) == 5
+
+
+@NEEDS_FFMPEG
 def test_pick_thumbnails_sorted_descending(test_video, tmp_path):
     picks = pick_thumbnails(test_video, count=4, out_dir=tmp_path)
     scores = [p["score"] for p in picks]

@@ -10,6 +10,7 @@ No AI image cost — the score comes from the pixels in the video.
 ffmpeg is required at runtime (frame extraction via subprocess).
 """
 
+import json
 import shutil
 import subprocess
 import urllib.request
@@ -71,6 +72,45 @@ def _face_bonus(jpg_path):
         return 0.0
 
 
+def _extract_short_frames(video_path, count, out_dir):
+    probe = subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "v:0",
+         "-show_entries", "frame=best_effort_timestamp_time", "-of", "json", str(video_path)],
+        capture_output=True, text=True, timeout=30,
+    )
+    if probe.returncode != 0:
+        return []
+    try:
+        times = [float(frame["best_effort_timestamp_time"])
+                 for frame in json.loads(probe.stdout)["frames"]]
+    except (KeyError, TypeError, ValueError):
+        return []
+
+    sample_count = min(len(times), count * 2)
+    if sample_count < 1:
+        return []
+    indexes = [0] if sample_count == 1 else [
+        round(slot * (len(times) - 1) / (sample_count - 1))
+        for slot in range(sample_count)
+    ]
+    # Select decoded frame numbers in one pass so nearby seek times cannot pick the same frame twice.
+    select = "+".join(f"eq(n\\,{index})" for index in indexes)
+    result = subprocess.run(
+        ["ffmpeg", "-y", "-v", "error", "-i", str(video_path), "-map", "0:v:0",
+         "-vf", f"select={select}", "-fps_mode", "passthrough", "-q:v", "3", "-start_number", "0",
+         str(out_dir / "short-%04d.jpg")],
+        capture_output=True, text=True, timeout=60,
+    )
+    if result.returncode != 0:
+        return []
+    frames = []
+    for slot, index in enumerate(indexes):
+        path = out_dir / f"short-{slot:04d}.jpg"
+        if path.is_file():
+            frames.append((times[index] - times[0], path))
+    return frames
+
+
 def _extract_frames(video_path, count, out_dir):
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -82,7 +122,11 @@ def _extract_frames(video_path, count, out_dir):
     except Exception:
         dur = 0.0
     if dur <= 0:
-        return []
+        return [], False
+    if dur < 1.0:
+        frames = _extract_short_frames(video_path, count, out_dir)
+        if frames:
+            return frames, True
     times = [dur * (i + 1) / (count + 1) for i in range(count * 2)]
     frames = []
     for i, t in enumerate(times):
@@ -93,7 +137,7 @@ def _extract_frames(video_path, count, out_dir):
                             capture_output=True, text=True, timeout=60)
         if rr.returncode == 0 and p.exists():
             frames.append((t, p))
-    return frames
+    return frames, False
 
 
 def _sharpness(gray):
@@ -189,7 +233,7 @@ def pick_thumbnails(video_path, count=4, out_dir=".", title=None):
             "ffmpeg is required but was not found on PATH. "
             "Install it first: https://ffmpeg.org/download.html "
             "(e.g. `sudo apt-get install -y ffmpeg` on Ubuntu).")
-    frames = _extract_frames(video_path, count, out_dir / "frames")
+    frames, is_short = _extract_frames(video_path, count, out_dir / "frames")
     if not frames:
         raise RuntimeError(
             f"could not probe or extract frames from {video_path} — "
@@ -198,13 +242,13 @@ def pick_thumbnails(video_path, count=4, out_dir=".", title=None):
     for t, p in frames:
         s = score_frame(p)
         scored.append({"path": str(p), "score": s["score"],
-                       "reason": s["reason"], "time": round(t, 2),
+                       "reason": s["reason"], "time": round(t, 6 if is_short else 2),
                        "detail": s})
     scored.sort(key=lambda x: x["score"], reverse=True)
-    # De-duplicate near-identical times (keep the best of each second).
+    # Keep one-second spacing for long videos. Short videos already use distinct decoded frames.
     kept = []
     for s in scored:
-        if any(abs(s["time"] - k["time"]) < 1.0 for k in kept):
+        if not is_short and any(abs(s["time"] - k["time"]) < 1.0 for k in kept):
             continue
         kept.append(s)
         if len(kept) >= count:
