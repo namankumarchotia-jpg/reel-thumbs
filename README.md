@@ -10,10 +10,8 @@ score comes from the pixels in the video.
 
 ## Install
 
-Not on PyPI yet — install from GitHub:
-
 ```bash
-pip install git+https://github.com/namankumarchotia-jpg/reel-thumbs.git
+pip install reel-thumbs
 ```
 
 **ffmpeg is required at runtime.** The package calls `ffmpeg` and
